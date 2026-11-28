@@ -17,6 +17,8 @@ Desde la carpeta del proyecto ejecuta `python -m http.server 8000` o `npx serve 
 
 En Settings → Pages selecciona Deploy from a branch, rama `main`, carpeta `/ (root)`. Guarda y activa Enforce HTTPS cuando esté disponible. Abre la URL de Pages. No hay frameworks, compilación ni servidor de aplicación.
 
+El inicio muestra las tendencias de la semana. Los filtros **Todo**, **Películas** y **Series** se aplican también al buscar por título. En móvil, el historial se desplaza horizontalmente y la ficha se abre desde la parte inferior de la pantalla.
+
 ## Reproductores, series e historial
 
 El sitio incluye [VidLink](https://vidlink.pro/), seleccionado por defecto en instalaciones nuevas, [Videasy (.ws)](https://videasy.ws/docs.html) y Videasy clásico. `js/providers.js` contiene el registro y dos plantillas comentadas para agregar proveedores HTTPS con un `id` único.
@@ -28,6 +30,30 @@ El reproductor muestra la temporada, el número y el título del capítulo segú
 En **Subtítulos**, Videasy (.ws) permite pedir español o inglés como idioma preferido. Fotograma recuerda la elección. VidLink admite un enlace HTTPS directo y público a un archivo WebVTT (`.vtt`), que se comparte con el proveedor al pulsar **Aplicar y recargar** y se borra al cambiar de capítulo o título. La disponibilidad de las pistas, su sincronía, el audio y la calidad dependen del reproductor.
 
 **Seguir viendo** conserva los últimos 18 títulos y el episodio seleccionado, sin guardar minutos de reproducción. Puedes borrar el historial. Se almacena en este navegador con `localStorage`, igual que el último proveedor. Si el navegador bloquea el almacenamiento, funciona durante la sesión y muestra un aviso al intentar guardar.
+
+## Búsqueda de subtítulos con OpenSubtitles
+
+Con VidLink, abre **Subtítulos → Buscar subtítulos en español**, elige una pista y pulsa **Aplicar**. La búsqueda usa el ID de TMDB y, en series, la temporada y el episodio. Prioriza español latino cuando está disponible. Puedes aplicar un desfase de hasta 30 segundos o elegir otra edición si el diálogo pierde la sincronía a medida que avanza el video. Al cambiar de episodio, título o proveedor se limpia la pista seleccionada.
+
+La búsqueda requiere desplegar el Cloudflare Worker de `server/`. El catálogo y el resto de la web se pueden seguir sirviendo desde GitHub Pages.
+
+1. Registra una aplicación en [OpenSubtitles Consumers](https://www.opensubtitles.com/en/consumers) y obtén su clave.
+2. Configura `FRONTEND_ORIGINS` en el Worker con el origen exacto de tu sitio, sin ruta ni barra final. Por ejemplo, para el sitio en `https://redkris0.github.io/Verpelis/` el valor es `https://redkris0.github.io`. Se pueden separar varios orígenes con comas.
+3. Configura los secretos `OPENSUBTITLES_API_KEY` y `SUBTITLE_SIGNING_SECRET` (un valor aleatorio de al menos 32 caracteres). Desde la raíz del repositorio, Wrangler permite configurarlos con estos comandos:
+
+   ```powershell
+   npx wrangler@latest secret put OPENSUBTITLES_API_KEY --config server/wrangler.toml
+   npx wrangler@latest secret put SUBTITLE_SIGNING_SECRET --config server/wrangler.toml
+   npx wrangler@latest deploy --config server/wrangler.toml --var 'FRONTEND_ORIGINS:https://redkris0.github.io'
+   ```
+
+4. En `js/config.js`, configura `SUBTITLES_API_BASE_URL` con la URL HTTPS pública del Worker. La URL es pública. Las credenciales permanecen en el servidor.
+
+El Worker solicita la descarga cuando el usuario aplica una pista y entrega una URL temporal a VidLink. Ajustar el tiempo de la pista vigente reutiliza la descarga. Las cuotas dependen de OpenSubtitles y de tu cuenta o plan. Los límites de tráfico del Worker son por ubicación de Cloudflare. La lista de orígenes controla el acceso desde navegadores.
+
+Al cambiar la pista, Fotograma solicita continuar desde el último segundo informado por VidLink para ese video. El progreso guardado por el propio reproductor puede prevalecer.
+
+Con Videasy (.ws) el selector solicita un idioma de las pistas del proveedor. La cobertura de OpenSubtitles depende de cada título o episodio y el desfase fijo corrige un adelanto o retraso constante. Para validar una edición, comprueba diálogo al inicio, al adelantar y cerca del final.
 
 ## Chrome, HTTPS y diagnóstico
 
@@ -58,6 +84,8 @@ El atributo sandbox se comprueba por separado de la reproducción externa. No se
 ## Calidad y comprobaciones
 
 Ejecuta `node tests/check.mjs` para comprobar la configuración, el registro de proveedores, las URLs de Videasy, la ausencia del campo de clave y los atributos de seguridad. La aplicación se sirve directamente, sin instalar dependencias.
+
+Ejecuta `node --test server/worker.test.mjs` para verificar el flujo del Worker con OpenSubtitles simulado, la conversión WebVTT, el ajuste de tiempo y el rechazo de enlaces no permitidos.
 
 Las consultas a TMDB tienen un límite de 12 segundos, errores en español para 401, 429, 404, red y respuestas inesperadas, cancelación de solicitudes anteriores y búsqueda con debounce de 350 ms. Los textos externos se insertan con `textContent`. Los pósteres usan carga diferida, texto alternativo y sustitución si falta o falla la imagen.
 

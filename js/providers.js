@@ -42,7 +42,7 @@ export function playbackUrl(provider, { id, media_type }, episode, subtitles) {
   if (provider.subtitle === 'language' && subtitles.language) url.searchParams.set('ds_lang', subtitles.language);
   if (provider.subtitle === 'vtt' && subtitles.vtt) {
     url.searchParams.set('sub_file', subtitles.vtt);
-    url.searchParams.set('sub_label', 'Pista externa');
+    url.searchParams.set('sub_label', subtitles.label || 'Pista externa');
   }
   return url;
 }

@@ -1,13 +1,16 @@
-import { APP_NAME, TMDB_API_KEY } from './config.js';
+import { APP_NAME, SUBTITLES_API_BASE_URL, TMDB_API_KEY } from './config.js';
 import { playbackUrl, providers } from './providers.js';
+import { createSubtitleCatalog } from './subtitles.js';
 
 const $ = (id) => document.getElementById(id);
 const results = $('results');
 const dialog = $('detail-dialog');
 const player = $('player');
+const subtitleCatalog = createSubtitleCatalog(SUBTITLES_API_BASE_URL, () => play({ resume: true }));
 let currentPage = 0;
 let totalPages = 0;
 let currentQuery = '';
+let currentMediaType = 'all';
 let debounceTimer;
 let selected = null;
 let opener = null;
@@ -21,6 +24,7 @@ let subtitleLanguage = readStorage('fotograma.subtitleLanguage', '');
 if (!['es', 'en'].includes(subtitleLanguage)) subtitleLanguage = '';
 let subtitleVtt = '';
 let playbackKey = '';
+let vidLinkProgress = null;
 let history = readStorage('fotograma.history', []);
 if (!Array.isArray(history)) history = [];
 history = history.filter((item) => item && Number.isSafeInteger(item.id) && item.id > 0 && ['movie', 'tv'].includes(item.media_type)).slice(0, 18);
@@ -49,6 +53,7 @@ function writeStorage(key, value) {
 
 function renderHistory() {
   $('history').hidden = !history.length;
+  $('history-link').hidden = !history.length;
   $('history-results').replaceChildren(...history.map(card));
 }
 
@@ -132,15 +137,33 @@ function card(item) {
   return button;
 }
 
+function renderHeroPosters(items) {
+  const hero = $('hero-posters');
+  if (hero.childElementCount) return;
+  const posters = items.filter((item) => typeof item.poster_path === 'string' && /^\/[\w.-]+$/.test(item.poster_path)).slice(0, 3);
+  for (const item of posters) {
+    const image = element('img', 'hero-poster');
+    image.src = `https://image.tmdb.org/t/p/w342${item.poster_path}`;
+    image.alt = '';
+    image.width = 342;
+    image.height = 513;
+    image.decoding = 'async';
+    image.addEventListener('error', () => image.remove(), { once: true });
+    hero.append(image);
+  }
+}
+
 async function search(append = false) {
   searchController?.abort();
   const controller = new AbortController();
   searchController = controller;
   const query = $('q').value.trim();
-  append = append && query === currentQuery;
+  const mediaType = $('catalog-filters').querySelector('input:checked').value;
+  append = append && query === currentQuery && mediaType === currentMediaType;
   currentQuery = query;
+  currentMediaType = mediaType;
   const page = append ? currentPage + 1 : 1;
-  $('catalog-title').textContent = query ? `Resultados para «${query}»` : 'En el radar';
+  $('catalog-title').textContent = query ? `Resultados para «${query}»` : 'Tendencias de la semana';
   $('more').hidden = true;
   $('result-count').textContent = '';
   results.setAttribute('aria-busy', 'true');
@@ -154,17 +177,23 @@ async function search(append = false) {
     }
   }
   try {
-    const data = await tmdb(query ? '/search/multi' : '/trending/all/week', { page, ...(query ? { query } : {}) }, controller.signal);
+    const endpoint = query ? `/search/${mediaType === 'all' ? 'multi' : mediaType}` : `/trending/${mediaType}/week`;
+    const data = await tmdb(endpoint, { page, ...(query ? { query } : {}) }, controller.signal);
     if (controller.signal.aborted) return;
     if (!append) results.replaceChildren();
     if (!Array.isArray(data.results)) throw new Error('TMDB devolvió una lista inesperada. Vuelve a intentarlo.');
-    const items = data.results.filter((item) => item && Number.isSafeInteger(item.id) && item.id > 0 && ['movie', 'tv'].includes(item.media_type));
+    const items = data.results
+      .filter((item) => item && Number.isSafeInteger(item.id) && item.id > 0)
+      .map((item) => mediaType === 'all' ? item : { ...item, media_type: mediaType })
+      .filter((item) => ['movie', 'tv'].includes(item.media_type));
+    if (!query && !append) renderHeroPosters(items);
     results.append(...items.map(card));
     currentPage = page;
     totalPages = Math.min(data.total_pages || 0, 500);
-    $('result-count').textContent = `${results.children.length} títulos`;
+    const count = results.children.length;
+    $('result-count').textContent = count === 1 ? '1 título' : `${count} títulos`;
     $('more').hidden = currentPage >= totalPages;
-    if (!results.children.length) message('status', 'Ninguna historia por aquí todavía. Prueba con otro título.');
+    if (!count) message('status', query ? 'Sin resultados. Prueba otro título o cambia el filtro.' : 'No hay títulos en esta categoría por ahora.');
   } catch (error) {
     if (controller.signal.aborted) return;
     if (!append) results.replaceChildren();
@@ -181,6 +210,7 @@ async function openDetail(item, trigger) {
   const controller = detailController;
   selected = null;
   playbackKey = '';
+  vidLinkProgress = null;
   $('subtitle-settings').open = false;
   seasonController?.abort();
   seasons = [];
@@ -234,6 +264,8 @@ async function loadSeason(preferredEpisode, last = false) {
   seasonController = controller;
   const resume = !$('playback').hidden;
   const season = Number($('season').value);
+  vidLinkProgress = null;
+  subtitleCatalog.reset();
   player.removeAttribute('src');
   $('now-playing').textContent = '';
   episodes = [];
@@ -284,7 +316,7 @@ function moveEpisode(direction) {
   if (season) { $('season').value = String(season.season_number); loadSeason(undefined, direction < 0); }
 }
 
-function play() {
+function play({ resume = false } = {}) {
   const provider = providers.find((entry) => entry.id === providerId);
   if (!selected || !provider) return;
   const episode = selected.media_type === 'tv' ? episodes.find((item) =>
@@ -295,10 +327,16 @@ function play() {
     subtitleVtt = '';
     playbackKey = key;
   }
+  const position = resume && vidLinkProgress?.key === key ? vidLinkProgress.seconds : 0;
+  vidLinkProgress = null;
   let url;
   try {
-    url = playbackUrl(provider, selected, episode, { language: subtitleLanguage, vtt: subtitleVtt });
+    const track = subtitleCatalog.show(selected, episode, provider);
+    url = playbackUrl(provider, selected, episode, {
+      language: subtitleLanguage, vtt: track?.url || subtitleVtt, label: track?.label,
+    });
     if (url.protocol !== 'https:' || url.origin === location.origin) throw new Error();
+    if (provider.id === 'vidlink' && position > 0) url.searchParams.set('startAt', String(position));
   } catch {
     player.removeAttribute('src');
     message('player-status', 'La URL del proveedor no es válida. Revisa js/providers.js y usa una dirección HTTPS de otro origen.');
@@ -325,12 +363,38 @@ function play() {
   $('now-playing').textContent = `${titleOf(selected)}${episodeTitle} · ${provider.nombre}`;
   player.title = $('now-playing').textContent;
   player.src = url.href;
+  if (provider.id === 'vidlink') {
+    vidLinkProgress = {
+      key, mediaType: selected.media_type, id: selected.id,
+      season: episode?.season_number, episode: episode?.episode_number,
+      seconds: position,
+    };
+  }
   $('playback').hidden = false;
   saveHistory(episode);
   $('playback').scrollIntoView({ block: 'nearest' });
 }
 
-$('search-form').addEventListener('submit', (event) => { event.preventDefault(); clearTimeout(debounceTimer); search(); });
+window.addEventListener('message', (message) => {
+  const progress = vidLinkProgress;
+  if (!progress || message.origin !== 'https://vidlink.pro' || message.source !== player.contentWindow
+      || message.data?.type !== 'PLAYER_EVENT') return;
+  const data = message.data.data;
+  if (!data || data.mtmdbId !== progress.id || data.mediaType !== progress.mediaType) return;
+  if (data.mediaType === 'tv' && (data.season !== progress.season || data.episode !== progress.episode)) return;
+  const { event, currentTime, duration } = data;
+  if (!['play', 'pause', 'seeked', 'ended', 'timeupdate'].includes(event)
+      || !Number.isFinite(duration) || duration <= 0 || duration > 24 * 60 * 60
+      || !Number.isFinite(currentTime) || currentTime < 0 || currentTime > duration) return;
+  progress.seconds = event === 'ended' || currentTime === duration ? 0 : Math.floor(currentTime);
+});
+
+$('search-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  clearTimeout(debounceTimer);
+  search();
+  $('catalog').scrollIntoView({ block: 'start' });
+});
 $('q').addEventListener('input', () => {
   clearTimeout(debounceTimer);
   searchController?.abort();
@@ -338,6 +402,7 @@ $('q').addEventListener('input', () => {
   debounceTimer = setTimeout(() => search(), 350);
 });
 $('more').addEventListener('click', () => { clearTimeout(debounceTimer); search(true); });
+$('catalog-filters').addEventListener('change', () => { clearTimeout(debounceTimer); search(); });
 $('play').addEventListener('click', play);
 $('season').addEventListener('change', () => loadSeason());
 $('episode').addEventListener('change', () => { updateEpisodeButtons(); if (!$('playback').hidden) play(); });
@@ -362,12 +427,13 @@ $('subtitle-form').addEventListener('submit', (event) => {
       input.reportValidity();
       return;
     }
+    subtitleCatalog.clearTrack();
     subtitleVtt = value;
   } else if (provider?.subtitle === 'language') {
     subtitleLanguage = $('subtitle-language').value;
     writeStorage('fotograma.subtitleLanguage', subtitleLanguage);
   }
-  play();
+  play({ resume: true });
 });
 $('safe-mode').addEventListener('change', () => {
   safeModes[providerId] = $('safe-mode').checked;
@@ -389,6 +455,8 @@ dialog.addEventListener('click', (event) => {
 dialog.addEventListener('close', () => {
   detailController?.abort();
   seasonController?.abort();
+  subtitleCatalog.reset();
+  vidLinkProgress = null;
   player.removeAttribute('src');
   $('playback').hidden = true;
   document.body.classList.remove('modal-open');

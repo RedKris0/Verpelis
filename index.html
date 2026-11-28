@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
   <meta name="description" content="Encuentra películas y series, explora sus historias y retoma tu última sesión de cine desde un lugar sencillo y personal.">
-  <meta name="theme-color" content="#101114">
+  <meta name="theme-color" content="#0d0e11">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Tu próxima gran historia">
   <meta property="og:description" content="Películas que se quedan contigo. Series para un capítulo más. Encuentra tu próxima historia.">
@@ -21,39 +21,47 @@
   <a class="skip-link" href="#catalog">Saltar al catálogo</a>
   <header class="site-header container">
     <a class="brand" href="./"><span class="brand-mark" aria-hidden="true">f</span><span data-app-name></span><span class="brand-dot" aria-hidden="true">.</span></a>
-    <a class="header-link" href="#catalog">Explorar <span aria-hidden="true">↗</span></a>
+    <nav class="header-nav" aria-label="Navegación principal">
+      <a class="header-link" href="#catalog">Explorar</a>
+      <a id="history-link" class="header-link" href="#history" hidden>Seguir viendo</a>
+    </nav>
   </header>
   <main class="container">
     <p id="protocol-warning" class="status" role="alert" hidden></p>
     <p id="storage-warning" class="status" role="status" hidden></p>
     <section class="hero" aria-labelledby="hero-title">
-      <div class="hero-glow" aria-hidden="true"></div>
-      <p class="eyebrow"><span aria-hidden="true">✦</span> TU PRÓXIMA GRAN HISTORIA</p>
-      <h1 id="hero-title">Apaga las luces.<br><span>Enciende el cine.</span></h1>
-      <p class="hero-copy">Películas que se quedan contigo. Series para un capítulo más.<br class="desktop-break"> Encuentra lo que te apetece ver esta noche.</p>
-      <form id="search-form" class="searchbar" role="search">
-        <label class="sr-only" for="q">Buscar películas y series</label>
-        <span class="search-icon" aria-hidden="true">⌕</span>
-        <input type="search" id="q" placeholder="Busca una película o serie…" autocomplete="off" maxlength="200">
-        <button class="button primary" type="submit">Buscar <span aria-hidden="true">↗</span></button>
-      </form>
-      <p class="search-hint">Una buena noche empieza con una buena historia.</p>
+      <div id="hero-posters" class="hero-posters" aria-hidden="true"></div>
+      <div class="hero-content">
+        <h1 id="hero-title">Encuentra algo <span>para ver.</span></h1>
+        <p class="hero-copy">Explora películas y series en tendencia o busca un título.</p>
+        <form id="search-form" class="searchbar" role="search">
+          <label class="sr-only" for="q">Buscar películas y series</label>
+          <span class="search-icon" aria-hidden="true"></span>
+          <input type="search" id="q" placeholder="Título de película o serie" autocomplete="off" maxlength="200">
+          <button class="button primary" type="submit">Buscar</button>
+        </form>
+      </div>
     </section>
     <section id="history" class="catalog history" aria-labelledby="history-title" hidden>
-      <div class="section-heading"><div><p class="eyebrow">TU ÚLTIMA SESIÓN</p><h2 id="history-title">Seguir viendo</h2></div><button id="clear-history" class="button secondary" type="button">Borrar historial</button></div>
+      <div class="section-heading"><h2 id="history-title">Seguir viendo</h2><button id="clear-history" class="button secondary" type="button">Borrar historial</button></div>
       <div id="history-results" class="grid"></div>
-      <p class="player-note">Se recuerda el último episodio abierto desde esta página.</p>
     </section>
     <section id="catalog" class="catalog" aria-labelledby="catalog-title">
-      <div class="section-heading"><div><p class="eyebrow">ELIGE TU PRÓXIMO PLAN</p><h2 id="catalog-title">En el radar</h2></div><span id="result-count" class="muted"></span></div>
+      <div class="section-heading"><h2 id="catalog-title">Tendencias de la semana</h2><span id="result-count" class="muted"></span></div>
+      <fieldset id="catalog-filters" class="catalog-filters">
+        <legend class="sr-only">Tipo de contenido</legend>
+        <label><input class="sr-only" type="radio" name="catalog-type" value="all" checked><span>Todo</span></label>
+        <label><input class="sr-only" type="radio" name="catalog-type" value="movie"><span>Películas</span></label>
+        <label><input class="sr-only" type="radio" name="catalog-type" value="tv"><span>Series</span></label>
+      </fieldset>
       <p id="status" class="status" role="status" aria-live="polite" hidden></p>
       <div id="results" class="grid" aria-busy="false"></div>
       <div class="load-more"><button id="more" class="button secondary" type="button" hidden>Ver más <span aria-hidden="true">↓</span></button></div>
     </section>
   </main>
-  <footer class="site-footer container"><div class="brand footer-brand"><span data-app-name></span><span class="brand-dot" aria-hidden="true">.</span></div><p>Historias en pantalla. Una a la vez.</p><p class="attribution">Datos de <a href="https://www.themoviedb.org/" target="_blank" rel="noopener noreferrer">TMDB</a>. Este producto usa la API de TMDB y no está respaldado ni certificado por TMDB.</p></footer>
+  <footer class="site-footer container"><div class="brand footer-brand"><span data-app-name></span><span class="brand-dot" aria-hidden="true">.</span></div><p class="attribution">Datos de <a href="https://www.themoviedb.org/" target="_blank" rel="noopener noreferrer">TMDB</a>. Este producto usa la API de TMDB y no está respaldado ni certificado por TMDB.</p></footer>
   <dialog id="detail-dialog" aria-labelledby="detail-title">
-    <div class="dialog-top"><span class="eyebrow">SESIÓN DE CINE</span><button id="close" class="icon-button" type="button" aria-label="Cerrar detalle y reproductor">✕</button></div>
+    <div class="dialog-top"><button id="close" class="icon-button" type="button" aria-label="Cerrar detalle y reproductor">✕</button></div>
     <p id="detail-status" class="status" role="status" hidden></p>
     <div id="detail-content" hidden>
       <div class="detail-layout"><div id="detail-poster" class="detail-poster"></div><div class="detail-copy"><p id="detail-type" class="eyebrow"></p><h2 id="detail-title">Detalle</h2><p id="detail-meta" class="detail-meta"></p><p id="detail-genres" class="genres"></p><p id="detail-overview" class="overview"></p><button id="play" class="button primary" type="button"><span aria-hidden="true">▶</span> Reproducir</button></div></div>
@@ -65,14 +73,33 @@
       <p id="episode-status" class="status" role="status" hidden></p>
       <p id="player-status" class="status" role="status" hidden></p>
       <section id="playback" aria-label="Reproductor" hidden>
+        <p id="now-playing" class="now-playing" aria-live="polite"></p>
+        <iframe id="player" title="Reproductor de video" allow="autoplay; fullscreen; encrypted-media; picture-in-picture; clipboard-write" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-forms allow-presentation"></iframe>
         <div class="player-toolbar"><div class="field"><label for="provider">Proveedor</label><select id="provider"></select></div><button id="rotate-provider" class="button secondary" type="button">Probar otro proveedor</button></div>
         <label class="safe-mode"><input id="safe-mode" type="checkbox" role="switch" checked> Modo seguro (bloquear popups)</label>
         <p id="sandbox-note" class="player-note" role="status" hidden></p>
-        <p class="player-note">Si lo desactivas se recarga el video y el proveedor podrá abrir ventanas o redirigir la página. Este modo no filtra anuncios dentro del video.</p>
-        <p class="player-note">Si el video muestra otro capítulo, prueba otro proveedor. Fotograma conserva la temporada y el episodio seleccionados.</p>
-        <p id="now-playing" class="now-playing" aria-live="polite"></p>
+        <details class="provider-help"><summary>Ayuda de reproducción</summary><p class="player-note">Si desactivas el modo seguro, el video se recarga y el proveedor puede abrir ventanas o redirigir la página. Si aparece el capítulo equivocado, prueba otro proveedor.</p></details>
         <details id="subtitle-settings">
           <summary>Subtítulos</summary>
+          <form id="subtitle-catalog" class="subtitle-catalog" aria-label="Subtítulos de OpenSubtitles" hidden>
+            <div class="subtitle-actions">
+              <button id="subtitle-search" class="button secondary" type="button">Buscar subtítulos en español</button>
+              <button id="subtitle-clear" class="button secondary" type="button" hidden>Quitar pista de OpenSubtitles</button>
+            </div>
+            <div id="subtitle-pick" class="subtitle-pick" hidden>
+              <div class="field">
+                <label for="subtitle-track">Pista en español</label>
+                <select id="subtitle-track" required></select>
+              </div>
+              <div class="field">
+                <label for="subtitle-offset">Ajuste de sincronía (s)</label>
+                <input id="subtitle-offset" type="number" min="-30" max="30" step="0.5" value="0" aria-describedby="subtitle-offset-help">
+                <small id="subtitle-offset-help">Usa − para adelantar y + para retrasar los subtítulos.</small>
+              </div>
+              <button id="subtitle-apply" class="button secondary" type="submit">Aplicar y recargar</button>
+            </div>
+            <p id="subtitle-catalog-status" class="player-note" role="status"></p>
+          </form>
           <form id="subtitle-form" class="player-toolbar" aria-label="Ajustes de subtítulos">
             <div id="subtitle-language-field" class="field" hidden>
               <label for="subtitle-language">Idioma preferido de los subtítulos</label>
@@ -86,7 +113,6 @@
           </form>
           <p id="subtitle-help" class="player-note"></p>
         </details>
-        <iframe id="player" title="Reproductor de video" allow="autoplay; fullscreen; encrypted-media; picture-in-picture; clipboard-write" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-forms allow-presentation"></iframe>
       </section>
     </div>
   </dialog>
