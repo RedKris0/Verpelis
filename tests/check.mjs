@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { APP_NAME, OPENSUBTITLES_API_KEY, TMDB_API_KEY } from '../js/config.js';
+import { APP_NAME, SUBTITLES_API_BASE_URL, TMDB_API_KEY } from '../js/config.js';
 import { Availability, getSources, playbackKey, providers, selectSource } from '../js/providers.js';
 
 assert.ok(APP_NAME.trim());
 assert.ok(TMDB_API_KEY.trim());
-assert.ok(OPENSUBTITLES_API_KEY.trim());
+assert.ok(SUBTITLES_API_BASE_URL.trim());
 assert.ok(providers.length > 1);
 assert.ok(!providers.some(({ id }) => id === 'videasy'));
 assert.equal(new Set(providers.map(({ id }) => id)).size, providers.length);
@@ -137,33 +137,43 @@ assert.equal(vidRiftPosition(riftEvent, frame, { ...episode, episode: 4 }), null
 
 const originalFetch = globalThis.fetch;
 const signal = new AbortController().signal;
-const downloadLink = 'https://www.opensubtitles.com/download/temporary/subfile/prueba.srt';
+const worker = SUBTITLES_API_BASE_URL;
+const trackUrl = worker + '/subtitles/track.vtt?ticket=temporary';
 try {
+  const calls = [];
   globalThis.fetch = async (url, options) => {
-    assert.equal(url, 'https://api.opensubtitles.com/api/v1/download');
-    assert.equal(options.method, 'POST');
-    assert.ok(options.headers['Api-Key'] === OPENSUBTITLES_API_KEY);
-    assert.equal(options.headers.Authorization, undefined);
-    return Response.json({ link: downloadLink, remaining: 4 });
+    calls.push({url, options});
+    assert.equal(options.headers?.['Api-Key'], undefined);
+    assert.equal(options.headers?.Authorization, undefined);
+    if (url.includes('/search?')) return Response.json({ tracks: [
+      { token: 'signed-selection', label: 'Español latino', language: 'ea', release: 'WEB' },
+      { token: 'signed-general', label: 'Español', language: 'es', release: 'BluRay' },
+    ]});
+    if (url.endsWith('/prepare')) {
+      assert.deepEqual(JSON.parse(options.body), { token: 'signed-selection' });
+      return Response.json({ url: trackUrl });
+    }
+    if (url === trackUrl) return new Response('WEBVTT\n\n00:01.000 --> 00:02.000\nHola');
+    throw new Error('Unexpected request');
   };
-  assert.deepEqual(await subtitleDownload(123, '', signal), { url: downloadLink, remaining: 4 });
-  let attempts = 0;
-  globalThis.fetch = async () => ++attempts === 1
-    ? new Response(null, { status: 503 })
-    : Response.json({ link: downloadLink, remaining: 4 });
-  assert.deepEqual(await subtitleDownload(123, '', signal), { url: downloadLink, remaining: 4 });
-  assert.equal(attempts, 2);
-
-  globalThis.fetch = async (url, options) => {
-    assert.equal(options.headers.Authorization, 'Bearer token-de-prueba');
-    return Response.json({}, { status: 406 });
-  };
-  await assert.rejects(subtitleDownload(123, 'token-de-prueba', signal), /POST .*\/api\/v1\/download.*406/);
-
+  const matches = await searchSubtitles(episode, 'ea', '', signal);
+  assert.deepEqual(matches, [{id: 'signed-selection', name:'Español latino · WEB'}]);
+  const query = new URL(calls[0].url).searchParams;
+  assert.equal(query.get('tmdbId'), '4087');
+  assert.equal(query.get('season'), '2');
+  assert.equal(query.get('episode'), '3');
+  const download = await subtitleDownload(matches[0].id, '', signal);
+  assert.equal(download.url, trackUrl);
+  assert.deepEqual(await fetchSubtitleFile(download.url, signal), [{start:1, end:2, caption:'Hola'}]);
+  await assert.rejects(fetchSubtitleFile('https://untrusted.example/sub.vtt', signal), /servicio configurado/);
+  await assert.rejects(searchSubtitles(movie, 'en', '', signal), /español/);
+  globalThis.fetch = async () => Response.json({error:'Cuota agotada'}, {status:429});
+  await assert.rejects(subtitleDownload('ticket', '', signal), /HTTP 429/);
+  globalThis.fetch = async () => Response.json({url:'https://untrusted.example/sub.vtt'});
+  await assert.rejects(subtitleDownload('ticket', '', signal), /inesperado/);
   globalThis.fetch = async () => { throw new TypeError('Failed to fetch'); };
-  await assert.rejects(searchSubtitles(movie, 'es', '', signal), /GET .*\/api\/v1\/subtitles.*CORS/);
-  await assert.rejects(subtitleDownload(123, '', signal), /POST .*\/api\/v1\/download.*CORS/);
-  await assert.rejects(fetchSubtitleFile(downloadLink, signal), /GET https:\/\/www\.opensubtitles\.com\/download\/….*CORS/);
+  await assert.rejects(searchSubtitles(movie, 'es', '', signal), /conexión/);
 } finally {
   globalThis.fetch = originalFetch;
 }
+console.log('Integración de GitHub Pages con Worker verificada.');

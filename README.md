@@ -120,3 +120,8 @@ El [selector público de Chouflix](https://chouflix.com/es/watch/movie/1792170) 
 VidLink y Videasy (.ws) se pueden elegir como fuentes alternativas. Ambos rechazan el modo seguro. Puedes usar los subtítulos externos de Fotograma con estas fuentes y ajustar su reloj manualmente.
 
 Fotograma muestra el título de cada capítulo según TMDB. Para la serie Miraculous (65334) abre el [catálogo en español de Miraculous.TO](https://miraculous.to/es/episodes), que organiza sus episodios con su propia numeración. El sitio se abre en otra pestaña porque impide que se incruste desde otros dominios.
+
+
+## Servicio de subtítulos para GitHub Pages
+
+La búsqueda y descarga externas usan el Worker HTTPS `https://verpelis.cristobalrp09.workers.dev`, configurado en `SUBTITLES_API_BASE_URL`. Las credenciales se guardan en Cloudflare. La búsqueda admite español y español latino. Las pistas de los reproductores y la carga de archivos conservan sus idiomas propios. El Worker permanece en la rama `fotograma-subtitulos-interfaz`, carpeta `server`, con los secretos `OPENSUBTITLES_API_KEY`, `SUBTITLE_SIGNING_SECRET` y la variable `FRONTEND_ORIGINS=https://redkris0.github.io`.

@@ -199,6 +199,7 @@ export function setupSubtitleControls(player) {
       status.textContent = 'OpenSubtitles no está disponible por el momento. Puedes volver a intentar desde este panel.';
       return;
     }
+    if (error.message.startsWith('La búsqueda externa')) { status.textContent = error.message; return; }
     status.textContent = /HTTP (406|429)\b/.test(error.message)
       ? 'Se alcanzó el límite temporal de subtítulos. Prueba más tarde o elige una pista del reproductor.'
       : 'No se pudieron obtener los subtítulos. Prueba más tarde o elige una pista del reproductor si está disponible.';

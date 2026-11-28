@@ -1,6 +1,6 @@
-import { OPENSUBTITLES_API_KEY } from './config.js';
+import { SUBTITLES_API_BASE_URL } from './config.js';
 
-const api = 'https://api.opensubtitles.com/api/v1';
+const api = SUBTITLES_API_BASE_URL.replace(/\/$/, '');
 const maxBytes = 2 * 1024 * 1024;
 
 function timestamp(value) {
@@ -48,63 +48,52 @@ async function fetchSubtitleResource(url, endpoint, signal, options) {
   }
 }
 
-async function openSubtitles(path, token, signal, body) {
-  const method = body ? 'POST' : 'GET';
-  const endpoint = `${method} ${api}${path.split('?')[0]}`;
-  const key = OPENSUBTITLES_API_KEY.trim();
-  if (!key) throw new Error('Falta configurar la clave de OpenSubtitles en Fotograma.');
-  const headers = { 'Api-Key': key, 'X-User-Agent': 'Fotograma v1', Accept: 'application/json' };
-  if (token) headers.Authorization = `Bearer ${token}`;
-  if (body) headers['Content-Type'] = 'application/json';
-  const options = {
-    method, headers, body: body && JSON.stringify(body), redirect: 'error',
-  };
-  let response = await fetchSubtitleResource(api + path, endpoint, signal, options);
-  if (response.status === 503 && !response.headers.has('Retry-After')) {
-    await new Promise(resolve => setTimeout(resolve, 1000));
-    signal.throwIfAborted();
-    response = await fetchSubtitleResource(api + path, endpoint, signal, options);
-  }
-  if (response.status === 401 || response.status === 403) {
-    const detail = token
-      ? 'Revisa el token de cuenta y la clave de la aplicación.'
-      : 'Revisa la clave de la aplicación. Si se requiere acceso de cuenta, introduce tu token.';
-    throw new Error(`${endpoint}: acceso rechazado (HTTP ${response.status}). ${detail}`);
-  }
-  if (response.status === 406 || response.status === 429) {
-    const detail = token ? 'Revisa la cuota de tu cuenta o vuelve a intentarlo más tarde.'
-      : 'Si agotaste las 5 descargas anónimas por IP en 24 horas, introduce tu token de cuenta o espera a que se renueve la cuota.';
-    throw new Error(`${endpoint}: solicitud limitada (HTTP ${response.status}). ${detail}`);
-  }
-  if (!response.ok) throw new Error(`${endpoint}: error HTTP ${response.status}.`);
-  return response.json();
+async function workerRequest(path, signal, body) {
+  const endpoint = `${api}/subtitles/${path}`;
+  const response = await fetchSubtitleResource(endpoint, 'Servicio de subtítulos', signal, {
+    method: body ? 'POST' : 'GET',
+    headers: body ? { 'Content-Type': 'application/json' } : {},
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok) throw new Error(`HTTP ${response.status}: ${data?.error || 'No se pudo obtener el subtítulo.'}`);
+  if (!data || typeof data !== 'object') throw new Error('Respuesta de subtítulos inesperada.');
+  return data;
 }
 
 export async function searchSubtitles(target, language, token, signal) {
-  const payload = await openSubtitles(`/subtitles?${subtitleQuery(target, language)}`, token, signal);
-  if (!Array.isArray(payload.data)) throw new Error('OpenSubtitles devolvió un catálogo inesperado.');
-  return payload.data.flatMap(({ attributes }) => Array.isArray(attributes?.files)
-    ? attributes.files.map((file) => ({
-      id: file?.file_id,
-      name: file?.file_name || attributes.release || 'Subtítulo',
-    })) : []).filter(({ id }) => Number.isSafeInteger(id) && id > 0).slice(0, 30);
+  if (!['es', 'ea'].includes(language)) {
+    throw new Error('La búsqueda externa está disponible en español y español latino. Para otros idiomas, usa las pistas del reproductor o carga un archivo.');
+  }
+  const params = new URLSearchParams({ type: target.media_type, tmdbId: target.id });
+  if (target.media_type === 'tv') {
+    params.set('season', target.season);
+    params.set('episode', target.episode);
+  }
+  const payload = await workerRequest(`search?${params}`, signal);
+  if (!Array.isArray(payload.tracks)) throw new Error('El servicio devolvió un catálogo inesperado.');
+  return payload.tracks.filter(track => typeof track?.token === 'string' && typeof track.label === 'string')
+    .filter(track => language !== 'ea' || ['ea', 'es-419'].includes(track.language))
+    .map(track => ({ id: track.token, name: [track.label, track.release].filter(Boolean).join(' · ') }));
 }
 
 export async function subtitleDownload(id, token, signal) {
-  const payload = await openSubtitles('/download', token, signal, { file_id: id });
-  const url = URL.parse(payload.link);
-  if (!url || url.protocol !== 'https:' || !['www.opensubtitles.com', 'opensubtitles.com'].includes(url.hostname) ||
-      url.username || url.password || !url.pathname.startsWith('/download/')) {
-    throw new Error('POST https://api.opensubtitles.com/api/v1/download: enlace de archivo inesperado.');
+  const payload = await workerRequest('prepare', signal, { token: id });
+  const url = URL.parse(payload.url);
+  if (!url || url.origin !== new URL(api).origin || url.protocol !== 'https:' ||
+      url.pathname !== '/subtitles/track.vtt' || url.username || url.password) {
+    throw new Error('El servicio devolvió un enlace de subtítulos inesperado.');
   }
-  return { url: url.href, remaining: payload.remaining };
+  return { url: url.href };
 }
 
 export async function fetchSubtitleFile(url, signal) {
-  // El enlace contiene una firma temporal. El diagnóstico muestra la ruta pública.
-  const endpoint = `GET ${new URL(url).origin}/download/… (archivo)`;
-  const response = await fetchSubtitleResource(url, endpoint, signal, { referrerPolicy: 'no-referrer' });
-  if (!response.ok) throw new Error(`${endpoint}: error HTTP ${response.status}.`);
+  const parsed = URL.parse(url);
+  if (!parsed || parsed.origin !== new URL(api).origin || parsed.pathname !== '/subtitles/track.vtt') {
+    throw new Error('El archivo de subtítulos debe provenir del servicio configurado.');
+  }
+  const response = await fetchSubtitleResource(url, 'Archivo de subtítulos', signal, { referrerPolicy: 'no-referrer' });
+  if (!response.ok) throw new Error(`HTTP ${response.status}: no se pudo obtener el archivo de subtítulos.`);
   return readSubtitleFile(await response.blob());
 }
 
