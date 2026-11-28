@@ -1,0 +1,24 @@
+name = "verpelis"
+main = "worker.mjs"
+compatibility_date = "2026-08-01"
+keep_vars = true
+
+[[ratelimits]]
+name = "SEARCH_LIMIT"
+namespace_id = "68101"
+simple = { limit = 20, period = 60 }
+
+[[ratelimits]]
+name = "PREPARE_LIMIT"
+namespace_id = "68102"
+simple = { limit = 4, period = 60 }
+
+[[ratelimits]]
+name = "SERVICE_LIMIT"
+namespace_id = "68103"
+simple = { limit = 20, period = 60 }
+
+[[ratelimits]]
+name = "TRACK_LIMIT"
+namespace_id = "68104"
+simple = { limit = 40, period = 60 }
